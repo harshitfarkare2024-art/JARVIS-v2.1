@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>J.A.R.V.I.S.</title>
+<style>
+:root{--a:#00f0ff;--bg:#030b16;--p:#071625;--f:14px}
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;display:grid;grid:auto minmax(0,1fr) auto/260px 1fr 260px;gap:12px;padding:12px;background:radial-gradient(circle,color-mix(in srgb,var(--a) 12%,var(--bg)),var(--bg) 70%);color:#e4f7ff;font:var(--f) "Segoe UI",sans-serif}
+header,footer{grid-column:1/-1;display:flex;gap:8px;align-items:center}h1{margin:0;flex:1;color:var(--a);letter-spacing:10px;text-shadow:0 0 14px var(--a)}#clock{font:24px Consolas,monospace}
+section,aside{background:color-mix(in srgb,var(--p) 88%,transparent);border:1px solid color-mix(in srgb,var(--a) 40%,transparent);border-radius:4px 18px;box-shadow:inset 0 0 24px color-mix(in srgb,var(--a) 10%,transparent);padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+h3{margin:4px 0;font-size:11px;letter-spacing:3px;color:var(--a)}
+button,input,select{font:inherit;color:#e4f7ff;background:color-mix(in srgb,var(--a) 9%,var(--bg));border:1px solid color-mix(in srgb,var(--a) 55%,transparent);border-radius:3px 12px;padding:8px 12px}
+button{cursor:pointer;transition:.2s}button:hover{background:var(--a);color:var(--bg);box-shadow:0 0 16px var(--a);transform:translateY(-1px)}input[type=color]{width:100%;height:36px;padding:2px}
+.gauges,.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;text-align:center;background:radial-gradient(var(--p) 57%,transparent 59%),conic-gradient(var(--a) calc(var(--v,0)*1%),#ffffff18 0)}
+canvas{width:100%}#orb{flex:1;min-height:0;object-fit:contain}#log{height:38%;flex:none;overflow:auto;white-space:pre-wrap}#log div{margin:6px 0;padding:8px 12px;border-left:2px solid var(--a);background:#ffffff0a}#q{flex:1}
+aside{position:fixed;right:-340px;top:0;bottom:0;width:320px;background:var(--p);transition:.3s;z-index:2}aside.open{right:0}label{display:flex;flex-direction:column;gap:3px}
+</style>
+<header><h1>J.A.R.V.I.S.</h1><span id="link">Connecting…</span><span id="clock"></span><button onclick="$('set').classList.toggle('open')">⚙ Settings</button></header>
+<section><h3>SYSTEM VITALS</h3><div class="gauges"><div class="g" id="cpu"></div><div class="g" id="ram"></div><div class="g" id="disk"></div><div class="g" id="battery"></div></div><h3>CPU HISTORY</h3><canvas id="graph" width="230" height="70"></canvas><span id="up"></span></section>
+<section><canvas id="orb" width="600" height="420"></canvas><h3 id="st">IDLE</h3><div id="log"></div></section>
+<section><h3>QUICK ACTIONS</h3><div class="grid" id="quick"></div><h3>SAY OR TYPE</h3><small>play Believer<br>create folder Projects on desktop<br>close notepad<br>set volume 40<br>set brightness 60<br>open bluetooth settings</small><h3>MEMORY</h3><small id="mem"></small></section>
+<footer><input id="q" placeholder="Ask me anything…"><button onclick="send()">Send</button><button onclick="talk()">🎙 Talk</button><button onclick="hush();pywebview.api.stop()">■ Stop</button></footer>
+<aside id="set"><button onclick="$('set').classList.remove('open')">✕ Close</button>
+<h3>VOICE</h3><label>Voice<select id="speaker"></select></label><label>Speed<input type="range" id="rate" min="-30" max="50"></label><label>Pitch<input type="range" id="pitch" min="-20" max="20"></label><label><span><input type="checkbox" id="voice"> Speak replies</span></label><button onclick="pywebview.api.preview()">▶ Test voice</button>
+<h3>PERSONAL</h3><label>Call me<input id="address"></label>
+<h3>APPEARANCE</h3><select id="theme"><option value="">Theme preset…</option><option value="#00f0ff,#030b16,#071625">Arc Blue</option><option value="#ffb020,#120a02,#211406">Iron Gold</option><option value="#ff3b5c,#12030a,#220814">Crimson</option><option value="#39ff88,#02100a,#062016">Matrix</option><option value="#b48cff,#0a0616,#150e2a">Violet</option></select>
+<label>Accent<input type="color" id="accent"></label><label>Background<input type="color" id="bg"></label><label>Panels<input type="color" id="panel"></label><label>Text size<input type="range" id="font" min="12" max="18"></label><label>Orb speed<input type="range" id="spin" min="0" max="20"></label>
+<h3>AI MODEL</h3><select id="model"></select><input id="new" placeholder="model to download"><button onclick="pywebview.api.pull($('new').value).then(add)">Download</button></aside>
+<script>
+const $=id=>document.getElementById(id),keys=['speaker','rate','pitch','voice','address','accent','bg','panel','font','spin'];
+let mode='IDLE',amp=0,out,raw='',cfg={spin:5,accent:'#00f0ff'},loaded=false,player,an,actx;const hist=Array(40).fill(0);
+for(const[v,n]of[['en-GB-RyanNeural','Ryan · British male'],['en-GB-ThomasNeural','Thomas · British male'],['en-US-GuyNeural','Guy · US male'],['en-US-AriaNeural','Aria · US female'],['en-GB-SoniaNeural','Sonia · British female'],['en-IN-PrabhatNeural','Prabhat · Indian male'],['en-IN-NeerjaNeural','Neerja · Indian female'],['offline','Offline Windows voice']])$('speaker').add(new Option(n,v));
+for(const[n,c]of[['🌐 Chrome','open chrome'],['📝 Notepad','open notepad'],['💻 VS Code','open vs code'],['📁 Files','open file explorer'],['⏯ Play','play'],['⏭ Next','next'],['🔉 Quieter','volume down'],['🔊 Louder','volume up'],['🔇 Mute','mute'],['🔒 Lock','lock computer']]){const b=document.createElement('button');b.textContent=n;b.onclick=()=>send(c);$('quick').append(b)}
+function add(t){const d=document.createElement('div');d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
+function token(t){if(!out){out=add('');raw=''}raw+=t;out.textContent=raw.replace(/\*\*|__|`|^#+ */gm,'').replace(/^\* /gm,'• ');$('log').scrollTop=1e9}
+function state(s){mode=s;$('st').textContent=s}function level(v){amp=v}
+function hush(){if(player){player.pause();player=null}}
+function play(b){hush();player=new Audio('data:audio/mpeg;base64,'+b);actx??=new AudioContext();actx.resume();an=actx.createAnalyser();an.fftSize=128;actx.createMediaElementSource(player).connect(an);an.connect(actx.destination);player.play()}
+function send(text){const t=text||$('q').value.trim();if(!t||mode!=='IDLE')return;$('q').value='';add('› '+t);out=null;pywebview.api.ask(t)}
+async function talk(){if(mode!=='IDLE')return;hush();const t=await pywebview.api.listen();if(t)send(t)}
+$('q').onkeydown=e=>{if(e.key==='Enter')send()};
+function look(){const s=document.documentElement.style;s.setProperty('--a',cfg.accent);s.setProperty('--bg',cfg.bg);s.setProperty('--p',cfg.panel);s.setProperty('--f',cfg.font+'px')}
+function setc(k,v){cfg[k]=v;look();pywebview.api.configure(k,v)}
+for(const k of keys)$(k).onchange=e=>setc(k,k==='voice'?e.target.checked:e.target.value);
+$('theme').onchange=e=>{if(e.target.value)e.target.value.split(',').forEach((v,i)=>{const k=['accent','bg','panel'][i];$(k).value=v;setc(k,v)})};
+$('model').onchange=e=>pywebview.api.set_model(e.target.value).then(add);
+async function poll(){const s=await pywebview.api.status();
+if(!loaded){loaded=true;for(const k of keys){cfg[k]=s[k];if(k==='voice')$(k).checked=s[k];else $(k).value=s[k]}look()}
+for(const k of['cpu','ram','disk','battery']){$(k).style.setProperty('--v',s[k]??0);$(k).textContent=k.toUpperCase()+' '+(s[k]==null?'—':Math.round(s[k])+'%')}
+hist.push(s.cpu);hist.shift();const g=$('graph').getContext('2d');g.clearRect(0,0,230,70);g.strokeStyle=cfg.accent;g.beginPath();hist.forEach((v,i)=>g.lineTo(i*5.9,68-v*.66));g.stroke();
+$('up').textContent='Uptime '+Math.floor(s.uptime/3600)+'h '+Math.floor(s.uptime%3600/60)+'m';$('mem').textContent=s.memories.join(' · ')||'Say “remember that …”';
+$('link').textContent=s.models?'● AI ONLINE':'○ OLLAMA OFFLINE';$('clock').textContent=new Date().toLocaleTimeString();
+if(s.models&&document.activeElement!==$('model'))$('model').replaceChildren(...[...new Set([s.model,...s.models])].map(m=>new Option(m,m,false,m===s.model)));setTimeout(poll,1000)}
+addEventListener('pywebviewready',poll);
+const c=$('orb').getContext('2d'),pts=Array.from({length:900},(_,i)=>{const y=1-2*(i+.5)/900,r=Math.sqrt(1-y*y),a=i*2.39996;return[r*Math.cos(a),y,r*Math.sin(a)]});let rot=0;
+(function draw(){rot+=cfg.spin/1000*(mode==='THINKING'?6:1);const f=new Uint8Array(64);if(an&&player&&!player.paused)an.getByteFrequencyData(f);const v=f.reduce((a,b)=>a+b,0)/16000+amp*2,R=130*(1+v*.15);
+c.clearRect(0,0,600,420);c.fillStyle=c.strokeStyle=cfg.accent;for(const[x,y,z]of pts){const X=x*Math.cos(rot)-z*Math.sin(rot),Z=x*Math.sin(rot)+z*Math.cos(rot);c.globalAlpha=.15+(Z+1)*.4;c.fillRect(300+X*R,210+y*R,2,2)}
+c.globalAlpha=.8;for(let i=0;i<64;i++){const a=i/64*6.283,r=R+20,l=4+f[i]/5+amp*150;c.beginPath();c.moveTo(300+Math.cos(a)*r,210+Math.sin(a)*r);c.lineTo(300+Math.cos(a)*(r+l),210+Math.sin(a)*(r+l));c.stroke()}
+for(let i=0;i<3;i++){c.beginPath();c.arc(300,210,R+55+i*10,rot*(i+1),rot*(i+1)+2);c.stroke()}requestAnimationFrame(draw)})();
+</script>
